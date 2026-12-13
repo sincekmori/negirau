@@ -1,4 +1,5 @@
-# Deploys run on every push to main; requires the CLOUDFLARE_API_TOKEN secret.
+# Deploys run on every push to main through the cf CLI; requires the
+# CLOUDFLARE_API_TOKEN secret.
 name: Deploy
 
 on:
@@ -8,6 +9,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  CF_SEND_TELEMETRY: "false"
 
 # Never cancel a deploy mid-flight (release workflows get no cancel-in-progress).
 concurrency:
@@ -22,8 +26,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
       - run: bun install --frozen-lockfile
-      - run: bun run build
-      - run: bunx wrangler deploy
+      - run: bun run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

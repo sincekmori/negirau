@@ -3,16 +3,19 @@ import path from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
+import { compatibilityDate } from "./cloudflare.config.ts";
+
 const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
 
 export default defineConfig({
 	plugins: [
-		// Bindings are declared directly instead of via wrangler.jsonc: miniflare
-		// has no ratelimit binding emulation, and tests must also work when the
-		// operator removes those bindings from the real config.
+		// Bindings are declared directly instead of loading cloudflare.config.ts
+		// (`config: true`): tests pin their own site identity and Turnstile keys,
+		// run without the ratelimit bindings the app treats as optional, and must
+		// not boot the React Router Worker entrypoint.
 		cloudflareTest({
 			miniflare: {
-				compatibilityDate: "2026-08-08", // keep in sync with wrangler.jsonc
+				compatibilityDate,
 				d1Databases: ["DB"],
 				bindings: {
 					SITE_DOMAIN: "negirau.test",

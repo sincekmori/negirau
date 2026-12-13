@@ -4,11 +4,11 @@
 
 Negirau (negirau.com) lets anyone send a one-tap, login-free appreciation ("ねぎらい") to the people behind everyday work: fire stations, event crews, online services, open-source maintainers — anything worth thanking.
 No user accounts, no user text, no visitor data; anyone can create a subject page, and the operator moderates daily after the fact — see the design decisions below.
-Stack: React Router 7 (framework mode, react-router v8 APIs) on Cloudflare Workers via @cloudflare/vite-plugin, D1 (SQLite), Turnstile, MapLibre + OpenFreeMap.
+Stack: React Router 7 (framework mode, react-router v8 APIs) on Cloudflare Workers via @cloudflare/vite-plugin v2 and the `cf` CLI (one `cloudflare.config.ts`), D1 (SQLite), Turnstile, MapLibre + OpenFreeMap.
 
 ## Local checks (mirror CI)
 
-`bun run check` runs the whole battery locally: generate:openapi → lint → format:check → typecheck → test → build → a11y (needs the seeded local DB from the dev quickstart) → knip → check:drift (regenerate skills/negirau and fail on diff) → check:skill (Agent Skills spec validator, `skills-ref validate`) → typos.
+`bun run check` runs the whole battery locally: generate:openapi → lint → format:check → typecheck → test → build → check:deploy (`cf deploy --prebuilt --dry-run`: validates the Build Output against cloudflare.config.ts, no credentials needed) → a11y (needs the seeded local DB from the dev quickstart) → knip → check:drift (regenerate skills/negirau and fail on diff) → check:skill (Agent Skills spec validator, `skills-ref validate`) → typos.
 CI (.github/workflows/ci.yml) runs the same pieces as separate steps (typos via the crate-ci/typos action as its own job):
 
 ```
@@ -19,6 +19,7 @@ bun run format:check
 bun run typecheck
 bun run test
 bun run build
+bun run check:deploy
 bun run knip
 bun run check:drift
 ```
@@ -28,6 +29,8 @@ Both clients' test suites are spec contract tests reading `public/v1/openapi.jso
 
 ## Dev quickstart
 
+Prerequisites: bun, plus Node.js at the version in `.nvmrc` on PATH — the `cf` CLI behind build, deploy, type generation and local D1 loads cloudflare.config.ts only on Node (bun honors its node shebang).
+
 ```
 cp .dev.vars.example .dev.vars   # Turnstile test keys; always-pass
 bun run db:migrate               # local D1
@@ -35,7 +38,7 @@ bun run db:seed                  # the launch subjects (four chosen ids, three a
 bun run dev                      # or: bun run build && bun run preview
 ```
 
-There is no admin UI: the operator works directly on D1 (Cloudflare console or `wrangler d1 execute`) — status flips, removals, and operator-created subjects with chosen ids are all plain SQL.
+There is no admin UI: the operator works directly on D1 (Cloudflare console, `cf d1 raw`, or the `bun run ops` wrapper) — status flips, removals, and operator-created subjects with chosen ids are all plain SQL.
 
 ## Architecture invariants — decisions, not defaults; do not "fix" them
 
@@ -59,9 +62,9 @@ There is no admin UI: the operator works directly on D1 (Cloudflare console or `
 - **openapi.json is generated** (`scripts/generate-openapi.ts`) from `app/lib/api/schemas.ts` + `app/lib/api/manifest.ts`.
   Never hand-edit a spec file; extend the schemas/manifest instead.
 - **The public API base is `https://api.negirau.com/v1`**: routes are registered under `/v1` in `app/routes.ts` and the spec asset lives at `public/v1/openapi.json`; spec paths are prefix-free (relative to the server URL) and the generators own the translation.
-- **Site identity lives in wrangler.jsonc vars, never in source.** `SITE_DOMAIN` (e.g. `negirau.com`) and `CONTACT_EMAIL` are the wrangler vars; `app/lib/site.ts` derives the page origin (`https://{domain}`), the API origin (`https://api.{domain}`), and the bare host from that one value via URL objects.
-  The worker derives them once per request into `appContext.site`; the build-time generators read the same wrangler.jsonc through `scripts/site-config.ts` (wrangler's `unstable_readConfig`); robots.txt is a worker route for the same reason.
-  A self-hosting fork edits wrangler.jsonc — the file it must edit anyway for routes/D1/Turnstile — and touches no TypeScript.
+- **Site identity lives in cloudflare.config.ts, never in app code.** Its exported `site` object (`domain`, e.g. `negirau.com`; `contactEmail`; `copyrightHolder`) reaches the Worker as the `SITE_DOMAIN`, `CONTACT_EMAIL` and `COPYRIGHT_HOLDER` text bindings; `app/lib/site.ts` derives the page origin (`https://{domain}`), the API origin (`https://api.{domain}`), and the bare host from that one domain via URL objects.
+  The worker derives them once per request into `appContext.site`; the build-time generators import the same `site` object through `scripts/site-config.ts`; robots.txt is a worker route for the same reason.
+  A self-hosting fork edits cloudflare.config.ts — the file it must edit anyway for domains/D1/Turnstile — and touches nothing under `app/`.
   Do not re-hardcode origins or the contact address; user-facing absolute URLs keep riding the request origin, and SKILL.md is written against `{ORIGIN}`/`{API}` placeholders with the configured instance as default.
 - **Rate-limit bindings are optional at runtime.** Their free-plan availability is unconfirmed; `app/lib/server/rate-limit.ts` must keep working when the bindings are absent (the WAF rule is the fallback layer).
 - **Removal ends in a real delete.** `status` moves active → quarantined → removed (the two-stage takedown), and `ops purge` then deletes the row for real; a deletion request must not leave the name behind, since a subject name can itself be personal data.
@@ -76,20 +79,25 @@ There is no admin UI: the operator works directly on D1 (Cloudflare console or `
 
 ## Stack gotchas
 
-- `wrangler types` output depends on flags: always go through `bun run gen` (`--strict-vars=false`), or `REACTIONS_ENABLED === "false"` comparisons break on literal types.
+- The `cf` CLI (build, deploy, `cf workers types`, D1) refuses to load cloudflare.config.ts on Bun; it runs on Node through its shebang, so Node must be installed (`.nvmrc`; the engines floor is 22.23).
+  The Bun-run generators can still import the file because `cf/config` is pure builders — keep the Worker `entrypoint` a string path, never a `cf-worker` import attribute, which Bun ignores and would evaluate the Worker module.
+- Modes pick the deployment: `--mode dev` selects the `dev` block of cloudflare.config.ts, and every other mode (Vite's `development` and `production`, vitest's `test`) resolves to production values; local runs use local resources either way.
+  `cf build --mode` is rejected for React Router, so `deploy:dev` builds with `react-router build --mode dev` and uploads with `cf deploy --prebuilt`, which reuses the recorded mode.
+- `.dev.vars` (or `.dev.vars.<mode>`) can only supply bindings declared with `bindings.secret()`; it never overrides a text binding.
+  That is why both Turnstile keys are secrets, and why `REACTIONS_ENABLED` is a text binding typed as the literal union `"true" | "false"`.
 - Request context (env/ctx/locale) flows through react-router v8's `createContext` (`app/lib/context.ts`), filled once per request in `workers/app.ts`; loaders read it with `context.get(appContext)`.
-- The local workerd caps `compatibility_date` (currently 2026-08-08); keep wrangler.jsonc and vitest.config.ts in sync.
+- The compatibility date lives once, as the `compatibilityDate` export of cloudflare.config.ts; vitest.config.ts imports it rather than loading the whole config (`config: true`), because tests pin their own bindings.
 - `workers-og` stays a **dynamic** import inside the OG route; the Cloudflare vite plugin resolves its .wasm modules in the ssr environment (never add `ssr.external` — the plugin rejects it).
-- maplibre-gl v6 loads its map worker from a separate file: `setWorkerUrl` with a `?worker&url` import is mandatory (production 404s without it), the import lives in a `.client.ts` module, and vite.config's `pruneClientWorkerChunks` keeps the re-emitted worker chunk out of the server upload.
+- maplibre-gl v6 loads its map worker from a separate file: `setWorkerUrl` with a `?worker&url` import is mandatory (production 404s without it), and the import lives in a `.client.ts` module.
 - Workers' HTMLRewriter global `Element` type merges into DOM `Element`: use `appendChild`, not `append`, in client code (see `app/lib/client/turnstile.ts`).
 - vitest runs in the workers pool (`@cloudflare/vitest-plugin`, the renamed successor of `@cloudflare/vitest-pool-workers`, plugin API `cloudflareTest()`); the old `fetchMock` from `cloudflare:test` is gone — stub `fetch` with `vi.stubGlobal`.
-- `.dev.vars` ships Cloudflare's public Turnstile _test_ keys (always pass).
-  Production keys are Worker secrets, never in the repo.
+- `.dev.vars.example` ships Cloudflare's public Turnstile _test_ keys (always pass) for `bun run dev` and `bun run preview`.
+  Each deployed Worker holds its own widget's site and secret key as Worker secrets, never in the repo.
 - Locale lives in the URL path: pages are served at `/ja/...` and `/en/...` (the `:locale?` param in `app/routes.ts`, validated in the site layout's loader), so caches are purely URL-keyed and hreflang alternates exist.
   Bare paths — shares, printed QR codes — 302-redirect via cookie → Accept-Language (resolved in `workers/app.ts`; redirect responses are no-store); share/OG/QR URLs stay bare on purpose so recipients land in their own language.
   Locale-free endpoints (`/subjects/{id}/feed`, `/subjects/{id}/og`, `/subjects/{id}/badge`, `/og/site`) live outside the locale tree.
   UI strings live only in `app/lib/i18n/` (typed `Messages` — adding a key breaks the build until every locale has it).
-- The contact address comes from wrangler.jsonc `vars.CONTACT_EMAIL` (site identity, not source) and reaches pages via `appContext`; only the contact page renders it, as a mailto with the [Negirau] subject prefix — never restate the address elsewhere.
+- The contact address comes from `site.contactEmail` in cloudflare.config.ts (the `CONTACT_EMAIL` binding; site identity, not app code) and reaches pages via `appContext`; only the contact page renders it, as a mailto with the [Negirau] subject prefix — never restate the address elsewhere.
 - Generated-and-committed artifacts: `skills/negirau/` (`bun run generate:skill`, drift-checked in CI): SKILL.md carries philosophy/GUI/limits prose while `references/openapi.json` is a snapshot of the served spec (both built from `scripts/openapi-document.ts`, so the generator runs standalone); the frontmatter `name` must equal the folder name per the Agent Skills spec, which is what makes `npx skills add sincekmori/negirau` work.
   `public/llms.txt` is generated too (`bun run generate:llms`, part of `bun run build`, not committed), and the skill's `references/` also carries verbatim copies of both client READMEs.
   The clients are NOT generated: both are hand-written around resource namespaces (`client.subjects.list(...)`), a typed error hierarchy rooted at `NegirauError`, and retries with exponential backoff, with spec-driven contract tests (`packages/client-ts/tests/contract.test.ts`, `packages/client-py/tests/test_contract.py`) that load openapi.json and fail on any drift — operation coverage, request paths and parameter names, and payload parsing.
@@ -144,24 +152,25 @@ There is no admin UI: the operator works directly on D1 (Cloudflare console or `
 | Subject page + QR send        | `app/routes/subject.tsx`                                    |
 | Badge (identity, count-free)  | `app/lib/server/badge.ts`, `app/routes/badge.ts`            |
 | Maps (subject page, picker)   | `app/lib/components/SubjectMap.tsx`, `LocationPicker.tsx`   |
-| Ops levers (kill switch etc.) | wrangler.jsonc vars + D1 SQL                                |
+| Worker config, site identity  | `cloudflare.config.ts`                                      |
+| Ops levers (kill switch etc.) | `cloudflare.config.ts` bindings + D1 SQL (`bun run ops`)    |
 
 ## Self-service dev affordances
 
-- Everything runs locally without Cloudflare credentials: local D1 via wrangler, Turnstile test keys, seeded data (`bun run db:seed`).
+- Everything runs locally without Cloudflare credentials: local D1 via the `cf` CLI (state in `.cloudflare/state`, shared with the Vite plugin), Turnstile test keys, seeded data (`bun run db:seed`).
 - `bun run preview` serves the real Worker build at http://localhost:4173; the OG image and wasm path only work under preview (not `bun run dev`).
-- `vite preview` serves whatever the deploy-config redirect (`.wrangler/deploy/config.json`) points at — i.e. the LAST build.
-  Dev-environment builds therefore go to `build-dev/` (react-router.config.ts switches on `CLOUDFLARE_ENV`) and `deploy:dev` ends with a default build, so preview never opens the dev D1 binding (symptom: `no such table: subjects`).
-- Reset local DB: delete `.wrangler/state` and re-run migrate/seed.
-  Miniflare keys its local file by `database_id`, so editing that id in wrangler.jsonc orphans the old local database too (same `no such table: subjects` symptom) — re-run migrate/seed after any id change.
-- Three test layers before production: (1) `bun run dev` — vite with miniflare bindings, fastest loop; (2) `bun run preview` — the built Worker in real workerd, locally; (3) `bun run deploy:dev` — the `dev` wrangler environment on real Cloudflare infra (worker `negirau-dev` at https://dev.negirau.com — never the production domains — own D1 `negirau-dev`, and a real Turnstile widget scoped to the dev hostnames).
-  One-time setup: `wrangler d1 create negirau-dev` + paste the id into wrangler.jsonc `env.dev`, `wrangler d1 migrations apply negirau-dev --env dev --remote`, and `wrangler secret put TURNSTILE_SECRET_KEY --env dev`.
-- Production is `bun run deploy` (build, then `wrangler deploy` — never a bare `wrangler deploy`, which follows whichever build ran last).
-  Its one-time setup mirrors dev and is already done in wrangler.jsonc: D1 `negirau` and a managed Turnstile widget scoped to negirau.com.
-  What stays manual, outside the repo: `wrangler secret put TURNSTILE_SECRET_KEY`, Email Routing enabled on the zone with CONTACT_EMAIL verified as a destination (the daily nudge silently fails otherwise), and the WAF rate-limit rule — layer 2 of the anti-abuse stack, and the only layer that is certain to exist on the free plan.
+- There is one Build Output (`.cloudflare/output`): `vite preview` serves and `cf deploy --prebuilt` uploads the LAST build, in the mode it was built with.
+  `deploy:dev` therefore ends with a default build, so preview never opens the dev D1 binding (symptom: `no such table: subjects`).
+- Reset local DB: delete `.cloudflare/state` and re-run migrate/seed.
+  Miniflare keys its local file by the D1 `id`, so editing that id in cloudflare.config.ts orphans the old local database too (same `no such table: subjects` symptom) — re-run migrate/seed after any id change.
+- Three test layers before production: (1) `bun run dev` — vite with miniflare bindings, fastest loop; (2) `bun run preview` — the built Worker in real workerd, locally; (3) `bun run deploy:dev` — the `dev` deployment of cloudflare.config.ts on real Cloudflare infra (worker `negirau-dev` at https://dev.negirau.com — never the production domains — own D1 `negirau-dev`, and a real Turnstile widget scoped to the dev hostnames).
+  One-time setup (after `cf auth login`): `cf d1 create --name negirau-dev` + paste the id into the `dev` deployment in cloudflare.config.ts, `cf d1 migrations apply <id>`, and `cf workers secrets update TURNSTILE_SITE_KEY --worker negirau-dev` plus the same for `TURNSTILE_SECRET_KEY` (each prompts for the masked value).
+- Production is `bun run deploy` (build, then `cf deploy --prebuilt` — never a bare `cf deploy`, which rebuilds with `react-router build` alone and skips the generated assets; CI's deploy job runs the same script).
+  Its one-time setup mirrors dev and is already done in cloudflare.config.ts: D1 `negirau` and a managed Turnstile widget scoped to negirau.com.
+  What stays manual, outside the repo: both Turnstile keys as Worker secrets (`cf workers secrets update TURNSTILE_SITE_KEY --worker negirau`, same for `TURNSTILE_SECRET_KEY`), Email Routing enabled on the zone with CONTACT_EMAIL verified as a destination (the daily nudge silently fails otherwise), and the WAF rate-limit rule — layer 2 of the anti-abuse stack, and the only layer that is certain to exist on the free plan.
 
 - `bun run smoke [base-url] [--write]` runs an end-to-end check against any layer (read-only by default; `--write` sends one reaction — local/dev only).
-- `bun run ops <review|apply|delete|finalize|restore|counts|purge>` wraps the operator's daily-review SQL via wrangler (`--env local|development|production`, default development — production is always explicit).
+- `bun run ops <review|apply|delete|finalize|restore|counts|purge>` wraps the operator's daily-review SQL in one `cf d1 raw` batch per subcommand (`--env local|development|production`, default development — production is always explicit).
   A production cron (17:00 JST) mails the operator via the Email Routing send binding when the queue or the newest-subjects list is non-empty; one-time setup: enable Email Routing on the zone and verify CONTACT_EMAIL as a destination.
 - `bun run test:e2e` runs the Playwright journeys (locale negotiation, reaction+undo+QR, subject creation, search, nearby search) against the same built-and-seeded setup as a11y; it starts its own preview server.
   Reaction tests undo what they send, so local counts stay put.

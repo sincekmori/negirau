@@ -7,7 +7,10 @@
     "e2e/**/*",
     "playwright.config.ts",
     ".react-router/types/**/*",
-    "worker-configuration.d.ts",
+    // Env and the Workers runtime types, generated from cloudflare.config.ts
+    // (`cf workers types` in typecheck, and on every dev server start and build).
+    ".cloudflare/types",
+    "cloudflare.config.ts",
     "vite.config.ts",
     "vitest.config.ts",
     "react-router.config.ts"
@@ -34,7 +37,6 @@
     "types": [
       "vite/client",
       "bun",
-      "./worker-configuration.d.ts",
       // cloudflare:test module types for the vitest workers pool (tests/).
       "@cloudflare/vitest-plugin/types"
     ]

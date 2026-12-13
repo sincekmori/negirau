@@ -1,6 +1,6 @@
 /**
- * Site origins derived from the one configured domain (wrangler.jsonc
- * vars.SITE_DOMAIN): pages at https://{domain}, the API at
+ * Site origins derived from the one configured domain (cloudflare.config.ts
+ * site.domain, bound as SITE_DOMAIN): pages at https://{domain}, the API at
  * https://api.{domain}. The derivation goes through URL objects — hostname
  * surgery, not string concatenation — so ports and IDNs survive intact.
  */

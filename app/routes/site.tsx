@@ -26,8 +26,9 @@ export function loader({ context, request, params }: Route.LoaderArgs) {
 	return {
 		locale,
 		canonicalOrigin: site.canonical,
-		// The operator's name is site identity, so it rides wrangler vars —
-		// a self-hosting fork changes it without touching source.
+		// The operator's name is site identity, so it rides a binding from
+		// cloudflare.config.ts — a self-hosting fork changes it without touching
+		// app code.
 		copyright: `© ${new Date().getFullYear()} ${env.COPYRIGHT_HOLDER}`,
 	};
 }

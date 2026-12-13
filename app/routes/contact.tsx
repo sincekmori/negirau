@@ -1,8 +1,8 @@
 // The contact page: one mailto for everything — inquiries, reports,
-// takedown requests, disclosure requests. The address is wrangler.jsonc
-// vars.CONTACT_EMAIL — site identity, not source — and is never printed as
-// text: a hand-typed mail would lose the [Negirau] subject prefix the
-// operator's inbox filters on.
+// takedown requests, disclosure requests. The address is the CONTACT_EMAIL
+// binding from cloudflare.config.ts — site identity, not app code — and is
+// never printed as text: a hand-typed mail would lose the [Negirau] subject
+// prefix the operator's inbox filters on.
 import { Mail } from "lucide-react";
 
 import { ActionButton } from "~/lib/components/ActionButton";
