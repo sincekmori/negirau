@@ -45,8 +45,8 @@
     "@babel/plugin-syntax-jsx": "^8.1.5",
     "@babel/preset-typescript": "^8.1.5",
     "@cloudflare/vite-plugin": "^1.72.2",
-    "@cloudflare/vitest-plugin": "^1.11.2",
-    "@playwright/test": "^1.65.2",
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@playwright/test": "^1.66.0",
     "@react-router/dev": "^8.5.4",
     "@react-router/node": "^8.5.4",
     "@tailwindcss/vite": "^4.3.5",
@@ -58,12 +58,12 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "knip": "^6.55.0",
-    "lucide-react": "^1.89.0",
+    "lucide-react": "^1.91.0",
     "next-themes": "^0.4.6",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
     "oxlint-tailwindcss": "^1.17.3",
-    "playwright": "^1.65.2",
+    "playwright": "^1.66.0",
     "skills-ref": "^0.1.5",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",
@@ -72,6 +72,6 @@
     "vite": "^8.4.2",
     "vite-plugin-babel": "^1.7.3",
     "vitest": "^5.1.2",
-    "wrangler": "^4.173.0"
+    "wrangler": "^4.173.1"
   }
 }
