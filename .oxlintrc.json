@@ -104,7 +104,7 @@
       "error",
       {
         "ignorePrefixes": ["poster-", "pop-", "pin-", "size-"],
-        "allowlist": ["card-cell", "lead", "qr", "hint", "brand-line", "flip", "base"]
+        "allowlist": ["card-cell", "lead", "qr", "hint", "brand-line", "flip", "base", "compact"]
       }
     ], // plain-CSS classes for print sheets and keyframe hooks (app/lib/app.css, poster.css)
     "tailwindcss/no-duplicate-classes": "error",
