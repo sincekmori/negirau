@@ -29,6 +29,14 @@ updates:
         # which Dependabot cannot regenerate (check:drift). Kept out of the group
         # so the weekly PR stays green; run `bun run generate:skill` on theirs.
         exclude-patterns: ["oxfmt", "zod"]
+    ignore:
+      # @cloudflare/vite-plugin 2 reads only cloudflare.config.ts and its builds
+      # deploy only through the cf CLI, which cannot load that file on Bun; site
+      # identity lives in wrangler.jsonc and the generators run on Bun (AGENTS.md).
+      # Stay on the maintained 1.x line (npm dist-tag latest-1) until that
+      # migration is decided on its own; drop this entry when it lands.
+      - dependency-name: "@cloudflare/vite-plugin"
+        update-types: ["version-update:semver-major"]
     cooldown:
       default-days: 1
     commit-message:
