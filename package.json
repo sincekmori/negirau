@@ -44,7 +44,7 @@
   "devDependencies": {
     "@babel/plugin-syntax-jsx": "^8.1.5",
     "@babel/preset-typescript": "^8.1.5",
-    "@cloudflare/vite-plugin": "^2.0.2",
+    "@cloudflare/vite-plugin": "^1.72.2",
     "@cloudflare/vitest-plugin": "^1.11.2",
     "@playwright/test": "^1.65.2",
     "@react-router/dev": "^8.5.4",
