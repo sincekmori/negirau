@@ -1,8 +1,8 @@
-# Copy to .dev.vars for local development (gitignored).
+# Copy to .dev.vars for local development and preview (gitignored).
 # These are Cloudflare's public Turnstile *test* credentials — the widget
-# renders on any hostname and siteverify always succeeds. The site key is
-# pinned here rather than left to wrangler.jsonc `vars`, because that one now
-# holds the real production widget, which is scoped to negirau.com and would
-# refuse to render on localhost.
+# renders on any hostname and siteverify always succeeds. Both keys are
+# declared as secrets in cloudflare.config.ts because .dev.vars can only
+# supply secrets: deployed Workers hold their own widget's real pair, and the
+# production widget is scoped to negirau.com, refusing to render on localhost.
 TURNSTILE_SITE_KEY=1x00000000000000000000AA
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

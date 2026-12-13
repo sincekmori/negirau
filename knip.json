@@ -1,6 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["app/routes/**/*.{ts,tsx}", "scripts/**/*.ts", "tests/**/*.ts"],
+  // workers/app.ts is the Worker entrypoint, named as a path in cloudflare.config.ts;
+  // knip has a plugin for wrangler.jsonc but none for that file yet.
+  "entry": ["workers/app.ts", "app/routes/**/*.{ts,tsx}", "scripts/**/*.ts", "tests/**/*.ts"],
   "project": ["app/**", "workers/**", "scripts/**", "tests/**"],
   // "axe-core" is loaded as a file asset (axe.min.js) by scripts/a11y.ts, not imported.
   "ignoreDependencies": ["axe-core"],

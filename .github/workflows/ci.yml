@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CF_SEND_TELEMETRY: "false" # the cf CLI's usage telemetry; CI runs are not usage
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -38,9 +41,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
-      # TURNSTILE_SECRET_KEY is a secret, not a var: without .dev.vars the Env
-      # type wrangler generates lacks it and typecheck fails.
-      - run: cp .dev.vars.example .dev.vars
+      # The cf CLI (types, build, local D1) loads cloudflare.config.ts, which it
+      # supports only on Node; bun runs it through its node shebang.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
       - run: bun install --frozen-lockfile
       - run: bun run generate:openapi
       - run: bun run lint
@@ -48,6 +53,7 @@ jobs:
       - run: bun run typecheck
       - run: bun run test
       - run: bun run build
+      - run: bun run check:deploy
       - run: bun run knip
       # SKILL.md is generated-and-committed; fail on drift from the manifest.
       - run: bun run check:drift
@@ -62,6 +68,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: cp .dev.vars.example .dev.vars
@@ -81,6 +90,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: cp .dev.vars.example .dev.vars

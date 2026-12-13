@@ -1,6 +1,7 @@
 /**
  * The operator's daily review as a CLI — a thin wrapper around the exact SQL
- * the operator would type into wrangler by hand (no admin UI, by design).
+ * the operator would otherwise run through `cf d1` by hand (no admin UI, by
+ * design).
  * Costs nothing beyond the queries themselves: every statement is keyed by a
  * single subject or bounded by the request queue's size.
  *
@@ -19,49 +20,34 @@
  * this file only runs the result.
  */
 
-import { unstable_readConfig } from "wrangler";
-
+import { d1Argv } from "./d1";
 import { planFromArgv, UsageError } from "./ops-plan";
 import type { Target } from "./ops-plan";
 
-/** Database names come from wrangler.jsonc — the one file a fork edits. */
-function databaseName(env: string | undefined): string {
-	const config = unstable_readConfig({ config: "wrangler.jsonc", env });
-	const name = config.d1_databases[0]?.database_name;
-	if (name === undefined) {
-		throw new Error("wrangler.jsonc declares no d1_databases entry");
-	}
-	return name;
+interface RawResult {
+	results: { columns: string[]; rows: unknown[][] };
 }
 
-const rootDb = databaseName(undefined);
-const TARGET_FLAGS: Record<Target, { db: string; flags: readonly string[] }> = {
-	local: { db: rootDb, flags: ["--local"] },
-	development: { db: databaseName("dev"), flags: ["--env", "dev", "--remote"] },
-	production: { db: rootDb, flags: ["--remote"] },
-};
-
-async function execute(sql: string, target: Target): Promise<unknown> {
-	const { db, flags } = TARGET_FLAGS[target];
-	const proc = Bun.spawn(
-		// Remote writes prompt for confirmation; this runs non-interactively, and
-		// the deliberate act is already the explicit `--env production`.
-		["bunx", "wrangler", "d1", "execute", db, ...flags, "--json", "--yes", "--command", sql],
-		{ stdout: "pipe", stderr: "pipe" },
-	);
+/** Runs the statements as one batch and flattens every result set into rows. */
+async function execute(statements: readonly string[], target: Target): Promise<object[]> {
+	const batch = JSON.stringify(statements.map((sql) => ({ sql })));
+	const proc = Bun.spawn(await d1Argv(target, ["raw"], [`--batch=${batch}`]), {
+		stdout: "pipe",
+		stderr: "pipe",
+	});
 	const [stdout, stderr, exitCode] = await Promise.all([
 		new Response(proc.stdout).text(),
 		new Response(proc.stderr).text(),
 		proc.exited,
 	]);
 	if (exitCode !== 0) {
-		// wrangler reports some failures on stdout: showing only stderr swallows them.
-		throw new Error(
-			[stderr, stdout].filter(Boolean).join("\n").trim() || `wrangler exited ${exitCode}`,
-		);
+		// Show both streams: a CLI can report its failure on either one.
+		throw new Error([stderr, stdout].filter(Boolean).join("\n").trim() || `cf exited ${exitCode}`);
 	}
-	const parsed = JSON.parse(stdout) as { results: unknown[] }[];
-	return parsed.flatMap((statement) => statement.results);
+	const parsed = JSON.parse(stdout) as RawResult[];
+	return parsed.flatMap(({ results: { columns, rows } }) =>
+		rows.map((row) => Object.fromEntries(columns.map((column, index) => [column, row[index]]))),
+	);
 }
 
 let plan;
@@ -71,4 +57,4 @@ try {
 	console.error(error instanceof UsageError ? error.message : String(error));
 	process.exit(1);
 }
-console.table((await execute(plan.sql, plan.target)) as object[]);
+console.table(await execute(plan.statements, plan.target));

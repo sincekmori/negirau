@@ -16,13 +16,16 @@ describe("planFromArgv", () => {
 		expect(plan.id).toBe(ID);
 		// Both statements must carry the scope: the DELETE without it takes
 		// every removed subject, which is the whole point of naming one.
-		expect(plan.sql.match(new RegExp(`AND id = '${ID}'`, "gu"))).toHaveLength(2);
+		expect(plan.statements).toHaveLength(2);
+		for (const statement of plan.statements) {
+			expect(statement).toContain(`AND id = '${ID}'`);
+		}
 	});
 
 	it("purges every removed subject only when no id is given", () => {
 		const plan = planFromArgv(["purge"]);
 		expect(plan.id).toBe("");
-		expect(plan.sql).not.toContain("AND id =");
+		expect(plan.statements.join("\n")).not.toContain("AND id =");
 	});
 
 	it("refuses a flag where a subject id belongs", () => {
@@ -63,7 +66,7 @@ describe("planFromArgv", () => {
 	it("compares the review window in the format created_at is stored in", () => {
 		// created_at is ISO ("...T...Z"); datetime() returns a space-separated
 		// string, and 'T' sorts above ' ', so that compare counts a day too many.
-		const { sql } = planFromArgv(["review"]);
+		const sql = planFromArgv(["review"]).statements.join("\n");
 		expect(sql).toContain("created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days')");
 		expect(sql).not.toContain("created_at >= datetime(");
 	});

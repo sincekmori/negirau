@@ -6,13 +6,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "bun run generate:openapi && bun run generate:llms && wrangler types --strict-vars=false && react-router build",
+    "build": "bun run generate:assets && cf build",
     "preview": "vite preview --port 4173",
-    "check": "bun run generate:openapi && bun run lint && bun run format:check && bun run typecheck && bun run test && bun run build && bun run a11y && bun run knip && bun run check:drift && bun run check:skill && typos",
+    "check": "bun run generate:openapi && bun run lint && bun run format:check && bun run typecheck && bun run test && bun run build && bun run check:deploy && bun run a11y && bun run knip && bun run check:drift && bun run check:skill && typos",
     "check:skill": "skills-ref validate skills/negirau",
     "check:drift": "bun run generate:skill && git diff --exit-code -- skills/negirau",
-    "typecheck": "wrangler types --strict-vars=false && react-router typegen && tsc",
-    "gen": "wrangler types --strict-vars=false",
+    "check:deploy": "cf deploy --prebuilt --dry-run",
+    "typecheck": "cf workers types && react-router typegen && tsc",
+    "generate:assets": "bun run generate:openapi && bun run generate:llms",
     "generate:openapi": "bun run scripts/generate-openapi.ts",
     "generate:llms": "bun run scripts/generate-llms.ts",
     "generate:skill": "bun run scripts/generate-skill.ts",
@@ -22,10 +23,10 @@
     "knip": "knip",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "db:migrate": "wrangler d1 migrations apply negirau --local",
-    "db:seed": "wrangler d1 execute negirau --local --file=scripts/seed/dev-seed.sql",
-    "deploy": "bun run build && wrangler deploy",
-    "deploy:dev": "CLOUDFLARE_ENV=dev bun run build && wrangler deploy && bun run build",
+    "db:migrate": "bun run scripts/db.ts migrate",
+    "db:seed": "bun run scripts/db.ts seed",
+    "deploy": "bun run build && cf deploy --prebuilt",
+    "deploy:dev": "bun run generate:assets && react-router build --mode dev && cf deploy --prebuilt && bun run build",
     "ops": "bun run scripts/ops.ts",
     "smoke": "bun run scripts/smoke.ts",
     "a11y": "bun run scripts/a11y.ts"
@@ -44,7 +45,7 @@
   "devDependencies": {
     "@babel/plugin-syntax-jsx": "^8.1.5",
     "@babel/preset-typescript": "^8.1.5",
-    "@cloudflare/vite-plugin": "^1.72.2",
+    "@cloudflare/vite-plugin": "^2.0.3",
     "@cloudflare/vitest-plugin": "^1.11.3",
     "@playwright/test": "^1.66.0",
     "@react-router/dev": "^8.5.4",
@@ -55,6 +56,7 @@
     "@types/react-dom": "^19.3.0",
     "axe-core": "^4.14.1",
     "babel-plugin-react-compiler": "^1.0.0",
+    "cf": "^1.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "knip": "^6.55.0",
@@ -71,7 +73,6 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.2",
     "vite-plugin-babel": "^1.7.3",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.173.1"
+    "vitest": "^5.1.2"
   }
 }

@@ -149,12 +149,13 @@ vite.config.ts.timestamp-*
 # macOS
 .DS_Store
 
-# Cloudflare
-.wrangler
-.dev.vars
+# Cloudflare: Build Output, generated types and local state; local secrets
+# (.dev.vars or the mode-specific .dev.vars.<mode>)
+.cloudflare/
+.dev.vars*
+!.dev.vars.example
 
 # Generated at build time (never edit, never commit)
-worker-configuration.d.ts
 public/v1
 public/data
 public/llms.txt
@@ -163,10 +164,8 @@ public/llms.txt
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-# React Router / Vite build output
+# React Router generated route types
 .react-router
-build/
-build-dev/
 
 # Playwright artifacts
 test-results/

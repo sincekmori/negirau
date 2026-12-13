@@ -16,7 +16,7 @@ Negirau (negirau.com) lets anyone send a one-tap, login-free appreciation to the
 
 ## Development
 
-Prerequisites: [bun](https://bun.com/) (plus [pnpm](https://pnpm.io/) for `packages/client-ts` and `packages/mcp-server`, and [uv](https://docs.astral.sh/uv/) for `packages/client-py`).
+Prerequisites: [bun](https://bun.com/) and [Node.js](https://nodejs.org/) at the version in `.nvmrc`, which the [`cf` CLI](https://www.npmjs.com/package/cf) behind build, deploy and local D1 runs on (plus [pnpm](https://pnpm.io/) for `packages/client-ts` and `packages/mcp-server`, and [uv](https://docs.astral.sh/uv/) for `packages/client-py`).
 
 ```
 bun install
