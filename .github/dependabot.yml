@@ -11,8 +11,10 @@ multi-ecosystem-groups:
   weekly:
     schedule:
       interval: "weekly"
-      day: "saturday"
-      time: "03:15"
+      # The slot sincekmori/ai-sdk-utils runs in, so both repos' PRs arrive
+      # together. Pinned because an unpinned weekly run lands on a day GitHub picks.
+      day: "tuesday"
+      time: "04:05"
       timezone: "Asia/Tokyo"
     commit-message:
       prefix: "build"
